@@ -24,6 +24,16 @@ these libraries to read S-101 and to translate S-57 cells to S-101.
 `EncDotNet.S57` depends on `EncDotNet.Iso8211`; `EncDotNet.Noaa` is
 independent.
 
+Each released `.nupkg` has a GitHub build provenance attestation: a signed
+record of the commit and workflow run that built it. To check a package you
+downloaded, use the [GitHub CLI](https://cli.github.com/):
+
+```bash
+gh attestation verify EncDotNet.S57.<version>.nupkg --repo philliphoff/EncDotNet
+```
+
+The ChartViewer archives attached to each release have attestations too.
+
 ## Use the libraries
 
 ```bash
