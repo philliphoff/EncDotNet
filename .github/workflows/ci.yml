@@ -335,7 +335,9 @@ jobs:
     needs: build
     runs-on: ubuntu-latest
     permissions:
+      contents: read
       id-token: write
+      attestations: write
 
     steps:
       - name: Setup .NET
@@ -348,6 +350,24 @@ jobs:
         with:
           name: nupkgs
           path: nupkgs
+
+      - name: Attest NuGet packages
+        # Build provenance for every package and symbol package (#56), so
+        # `gh attestation verify` can tie a package to this commit and run.
+        uses: actions/attest@v4
+        with:
+          subject-path: |
+            nupkgs/*.nupkg
+            nupkgs/*.snupkg
+
+      - name: Verify NuGet package attestations
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          for package in nupkgs/*.nupkg nupkgs/*.snupkg; do
+            gh attestation verify "$package" --repo "$GITHUB_REPOSITORY" > /dev/null
+          done
+          echo "Verified $(ls nupkgs/*.nupkg nupkgs/*.snupkg | wc -l) attestations."
 
       - name: NuGet login
         uses: NuGet/login@v1
@@ -364,12 +384,31 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: write
+      id-token: write
+      attestations: write
 
     steps:
       - name: Download all artifacts
         uses: actions/download-artifact@v4
         with:
           path: artifacts
+
+      - name: Attest ChartViewer archives
+        # Build provenance for the viewer archives (#56), taken after the
+        # macOS bundle was signed and notarized, so it covers the bytes users
+        # download. The packages are attested in publish-nuget.
+        uses: actions/attest@v4
+        with:
+          subject-path: artifacts/ChartViewer-*/*.tar.gz
+
+      - name: Verify ChartViewer archive attestations
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          for file in artifacts/ChartViewer-*/*.tar.gz; do
+            gh attestation verify "$file" --repo "$GITHUB_REPOSITORY" > /dev/null
+            echo "Verified $(basename "$file")"
+          done
 
       - name: Create GitHub Release
         uses: softprops/action-gh-release@v2
