@@ -195,6 +195,12 @@ foreach (string updatePath in new[] { "path/to/cell.001", "path/to/cell.002" })
 Console.WriteLine($"Now at update {document.DataSetIdentification?.UpdateNumber}");
 ```
 
+A modify record's attributes are merged into the target record by attribute
+code (S-57 Part 3, 8.4.2.2.a and 8.4.3.2.a). An attribute whose value is the
+delete character (`S57Document.AttributeDeleteCharacter`, U+007F) is removed.
+Any other value is inserted or replaces the old one, including an empty value,
+which means the value isn't known.
+
 When the cell is in an exchange set, `S57ExchangeSet.ReadDocument` finds and
 applies its updates for you; see the next section.
 

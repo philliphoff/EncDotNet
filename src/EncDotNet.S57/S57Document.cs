@@ -133,7 +133,10 @@ public sealed record S57Document
     /// <para>
     /// For <see cref="S57UpdateInstruction.Modify"/>:
     /// <list type="bullet">
-    ///   <item><description>Attributes (ATTF/NATF) are merged by ATTL code; an empty ATVL deletes the attribute.</description></item>
+    ///   <item><description>Attributes (ATTF/NATF on features, ATTV on vectors) are merged by ATTL code
+    ///   (S-57 Part 3, 8.4.2.2.a and 8.4.3.2.a): an ATVL holding only the delete character
+    ///   (<see cref="AttributeDeleteCharacter"/>) removes the attribute, and any other ATVL, an empty
+    ///   one (value unknown) included, inserts the attribute or replaces its value.</description></item>
     ///   <item><description>Array fields (FSPT, FFPT, VRPT, SG2D, SG3D) are spliced using their control fields
     ///   (FSPC, FFPC, VRPC, SGCC) when present.</description></item>
     ///   <item><description>The coordinates of the arc/curve fields (AR2D, EL2D, CT2D) are spliced
@@ -362,6 +365,20 @@ public sealed record S57Document
         };
     }
 
+    /// <summary>
+    /// The delete character (7/15) that an update record puts in an attribute value
+    /// (<c>ATVL</c>) to remove the attribute from the target record (S-57 Part 3, 8.4.2.2.a,
+    /// table 8.1; 8.4.3.2.a). It is (7/15) at lexical levels 0 and 1 and (0/0) (7/15) at
+    /// level 2, which both decode to U+007F.
+    /// </summary>
+    public const char AttributeDeleteCharacter = '\u007F';
+
+    /// <summary>
+    /// Whether an update record's attribute value is the delete character
+    /// (<see cref="AttributeDeleteCharacter"/>), ignoring trailing NUL padding.
+    /// </summary>
+    private static bool IsDeleteValue(string? value) => value?.TrimEnd('\0') is [AttributeDeleteCharacter];
+
     private static IReadOnlyList<S57AttributeValue> MergeAttributes(
         IReadOnlyList<S57AttributeValue> baseAttrs,
         IReadOnlyList<S57AttributeValue> updateAttrs)
@@ -378,10 +395,11 @@ public sealed record S57Document
             merged[attr.AttributeCode] = attr;
         }
 
-        // Apply updates: empty value means delete, otherwise insert/replace.
+        // Apply updates: the delete character removes the attribute; any other value, empty
+        // (unknown) included, inserts it or replaces its value (S-57 Part 3, 8.4.2.2.a).
         foreach (var attr in updateAttrs)
         {
-            if (string.IsNullOrEmpty(attr.Value))
+            if (IsDeleteValue(attr.Value))
             {
                 merged.Remove(attr.AttributeCode);
             }
