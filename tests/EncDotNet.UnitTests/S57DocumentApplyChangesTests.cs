@@ -74,6 +74,8 @@ public class S57DocumentApplyChangesTests
 
     private static S57AttributeValue Attr(int code, string value) => new(code, value);
 
+    private static readonly string Delete = S57Document.AttributeDeleteCharacter.ToString();
+
     private static S57SpatialPointer SpatialPtr(int rcnm, int rcid) => new()
     {
         Name = S57RecordName.FromRcnmRcid(rcnm, rcid),
@@ -329,8 +331,10 @@ public class S57DocumentApplyChangesTests
     }
 
     [Fact]
-    public void ApplyChanges_ModifyFeature_EmptyValueDeletesAttribute()
+    public void ApplyChanges_ModifyFeature_DeleteCharacterDeletesAttribute()
     {
+        // S-57 Part 3, 8.4.2.2.a: an attribute is removed by sending it with its value set to
+        // the delete character.
         var baseDoc = new S57Document
         {
             FeatureRecords =
@@ -344,17 +348,114 @@ public class S57DocumentApplyChangesTests
             FeatureRecords =
             [
                 CreateFeature(1, ruin: S57UpdateInstruction.Modify,
-                    attributes: [Attr(20, "")])
+                    attributes: [Attr(20, Delete)])
             ],
             VectorRecords = ImmutableArray<S57VectorRecord>.Empty
         };
 
         var result = baseDoc.ApplyChanges(update);
 
-        var attrs = result.FeatureRecords[0].Attributes;
-        Assert.Equal(2, attrs.Count);
-        Assert.Equal(10, attrs[0].AttributeCode);
-        Assert.Equal(30, attrs[1].AttributeCode);
+        Assert.Equal([10, 30], result.FeatureRecords[0].Attributes.Select(a => a.AttributeCode));
+    }
+
+    [Fact]
+    public void ApplyChanges_ModifyFeature_DeleteCharacterDeletesNationalAttribute()
+    {
+        // NATF at lexical level 2 holds the delete character as (0/0) (7/15), which reads as
+        // U+007F followed by NUL padding when the unit terminator is two bytes.
+        var baseDoc = new S57Document
+        {
+            FeatureRecords =
+            [
+                CreateFeature(1) with { NationalAttributes = [Attr(301, "Nom"), Attr(304, "Texte")] }
+            ],
+            VectorRecords = ImmutableArray<S57VectorRecord>.Empty
+        };
+        var update = new S57Document
+        {
+            FeatureRecords =
+            [
+                CreateFeature(1, ruin: S57UpdateInstruction.Modify) with
+                {
+                    NationalAttributes = [Attr(301, Delete + "\0")]
+                }
+            ],
+            VectorRecords = ImmutableArray<S57VectorRecord>.Empty
+        };
+
+        var result = baseDoc.ApplyChanges(update);
+
+        Assert.Equal([Attr(304, "Texte")], result.FeatureRecords[0].NationalAttributes);
+    }
+
+    [Fact]
+    public void ApplyChanges_ModifyVector_DeleteCharacterDeletesAttribute()
+    {
+        // S-57 Part 3, 8.4.3.2.a.
+        var baseDoc = new S57Document
+        {
+            FeatureRecords = ImmutableArray<S57FeatureRecord>.Empty,
+            VectorRecords = [CreateVector(10, attributes: [Attr(401, "5"), Attr(402, "1")])]
+        };
+        var update = new S57Document
+        {
+            FeatureRecords = ImmutableArray<S57FeatureRecord>.Empty,
+            VectorRecords = [CreateVector(10, ruin: S57UpdateInstruction.Modify, attributes: [Attr(401, Delete)])]
+        };
+
+        var result = baseDoc.ApplyChanges(update);
+
+        Assert.Equal([Attr(402, "1")], result.VectorRecords[0].Attributes);
+    }
+
+    [Fact]
+    public void ApplyChanges_ModifyFeature_EmptyValueMakesAttributeUnknown()
+    {
+        // An empty ATVL is a value that isn't known (S-57 Part 3, 2.1), not a delete: it
+        // replaces the attribute's value like any other (8.4.2.2.a).
+        var baseDoc = new S57Document
+        {
+            FeatureRecords =
+            [
+                CreateFeature(1, attributes: [Attr(10, "A"), Attr(20, "B"), Attr(30, "C")])
+            ],
+            VectorRecords = ImmutableArray<S57VectorRecord>.Empty
+        };
+        var update = new S57Document
+        {
+            FeatureRecords =
+            [
+                CreateFeature(1, ruin: S57UpdateInstruction.Modify,
+                    attributes: [Attr(20, ""), Attr(40, "")])
+            ],
+            VectorRecords = ImmutableArray<S57VectorRecord>.Empty
+        };
+
+        var result = baseDoc.ApplyChanges(update);
+
+        Assert.Equal(
+            [Attr(10, "A"), Attr(20, ""), Attr(30, "C"), Attr(40, "")],
+            result.FeatureRecords[0].Attributes);
+    }
+
+    [Fact]
+    public void ApplyChanges_ModifyFeature_DeleteCharacterInsideTextIsAValue()
+    {
+        // Only an ATVL that is the delete character alone deletes the attribute.
+        var baseDoc = new S57Document
+        {
+            FeatureRecords = [CreateFeature(1, attributes: [Attr(116, "Old")])],
+            VectorRecords = ImmutableArray<S57VectorRecord>.Empty
+        };
+        var update = new S57Document
+        {
+            FeatureRecords = [CreateFeature(1, ruin: S57UpdateInstruction.Modify, attributes: [Attr(116, "A" + Delete)])],
+            VectorRecords = ImmutableArray<S57VectorRecord>.Empty
+        };
+
+        var result = baseDoc.ApplyChanges(update);
+
+        Assert.Equal([Attr(116, "A" + Delete)], result.FeatureRecords[0].Attributes);
     }
 
     [Fact]

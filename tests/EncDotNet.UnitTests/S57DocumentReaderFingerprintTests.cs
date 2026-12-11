@@ -24,7 +24,7 @@ public class S57DocumentReaderFingerprintTests
     public static TheoryData<string, string> Updated => new()
     {
         { nameof(SyntheticCellProfile.Harbour), "E8C34F98BE73E8C537A2777AFACAB1CE32EA75EB3CBC0A2051F2A487B5078345" },
-        { nameof(SyntheticCellProfile.Approach), "E8B1157B3BC0D167B6B32CDB220BE23EFCB7F184DA84F3DB4AF117C555C931B2" },
+        { nameof(SyntheticCellProfile.Approach), "34B254A14B04B8D569E60DC31EA981473C57C4193B76370FF62805A9BFE1D6C5" },
     };
 
     [Theory]

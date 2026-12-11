@@ -101,7 +101,10 @@ Update cells (`.001`, `.002`, ...) carry RUIN (insert, delete, modify) and
 field update instructions (`S57UpdateInstruction`, `S57FieldUpdateControl`).
 `S57Document.ApplyChanges` applies one update; apply them in sequence and
 check the update number in DSID. Updating rules are in S-57 Part 3,
-clause 8.
+clause 8. In a modify record, an attribute whose ATVL is the delete
+character (U+007F, `S57Document.AttributeDeleteCharacter`) is removed; any
+other ATVL, an empty one (value unknown) included, replaces the value
+(8.4.2.2.a, 8.4.3.2.a).
 
 ## Review checklist
 
